@@ -37,6 +37,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import desfase  # noqa: E402
 
+
+def _temporal():
+    """`$TMPDIR` si lo puso quien llama; si no, el temporal de `rutas.json`."""
+    if os.environ.get("TMPDIR"):
+        return os.environ["TMPDIR"]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rutas
+    return rutas.TEMPORAL
+
 #: Un frame a 30 fps. Por debajo de esto la imagen no tiene donde ensenar el
 #: desfase; por encima si, y a partir de una decima se oye.
 AL_FRAME = 0.034
@@ -87,7 +96,7 @@ def _banda(src, tempo=None):
     """
     import numpy as np
 
-    tmp = os.path.join(os.environ.get("TMPDIR", "F:/tmp-video"), "_banda.wav")
+    tmp = os.path.join(_temporal(), "_banda.wav")
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
     af = BANDA + (f",atempo={tempo:.6f}" if tempo else "")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-af", af,
@@ -226,7 +235,7 @@ def acompasar(wav: str, factor: float):
     orden del 1 %, o sea inaudible si se hace bien y evidente si se hace mal.
     """
     fuera = os.path.join(
-        os.environ.get("TMPDIR", "F:/tmp-video"),
+        _temporal(),
         os.path.basename(wav).replace(".wav", "-acompasada.wav"))
     os.makedirs(os.path.dirname(fuera), exist_ok=True)
     try:
@@ -284,7 +293,7 @@ def mover(wav: str, cuanto: float, marca: str = "alineado"):
     el final cortado.
     """
     fuera = os.path.join(
-        os.environ.get("TMPDIR", "F:/tmp-video"),
+        _temporal(),
         os.path.basename(wav).replace(".wav", f"-{marca}.wav"))
     os.makedirs(os.path.dirname(fuera), exist_ok=True)
     if cuanto > 0:

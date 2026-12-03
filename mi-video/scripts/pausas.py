@@ -98,7 +98,8 @@ def poner_si_baila(wav, n):
     slug = f"reel-{n:02d}"
     if not ventanas_hay(slug):
         return wav
-    con = os.path.join("F:/tmp-video",
+    import rutas
+    con = os.path.join(rutas.TEMPORAL,
                        os.path.basename(wav).replace(".wav", "-bailada.wav"))
     if not poner(wav, con, slug):
         return wav

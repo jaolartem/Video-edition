@@ -62,11 +62,11 @@ each file is for.
 
 | Tool | Version / note |
 |---|---|
-| Windows + Git for Windows (Git Bash) | The shell scripts run under Git Bash; directory junctions are created with `mklink /J` |
+| Windows + Git for Windows (Git Bash), **or Linux** (tested on Ubuntu 26.04) | On Windows the shell scripts run under Git Bash and the deploy links data with junctions (`mklink /J`); on Linux it uses symbolic links. The same configuration serves both: paths in `rutas.json` are relative to per-system roots (see [docs/configuration.md](docs/configuration.md#roots-raices)) |
 | Python | 3.11, with `numpy`, `scipy`, `opencv-python`, `mediapipe`, `Pillow`, `pyflakes` |
 | Node.js | 24 (Remotion 4.0.518, React 19) |
 | ffmpeg / ffprobe | On `PATH` |
-| whisper.cpp | `whisper.cpp/whisper-cli.exe` + a multilingual `ggml-*.bin` model (not a `.en` model) |
+| whisper.cpp | `whisper.cpp/whisper-cli.exe` + a multilingual `ggml-*.bin` model (not a `.en` model). On Linux the binaries are built from source and keep the `.exe` names, so `gpu.py` finds them unchanged ([docs/running.md](docs/running.md#on-linux)) |
 | Claude Code CLI | Only if LLM steps are answered by the CLI instead of session agents |
 
 Temporary paths must not contain spaces (some subprocesses do not quote paths

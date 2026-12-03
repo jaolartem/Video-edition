@@ -32,11 +32,22 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from separacion import REPO, Separacion  # noqa: E402
+import raices  # noqa: E402
 
 REMOTO = "git@github.com:jaolartem/Video-edition.git"
 AUTOR = "jaolartem <110577537+jaolartem@users.noreply.github.com>"
-COPIA = os.environ.get("VIDEO_PUBLICAR", "F:/tmp-video/publicar")
-FILTER_REPO = os.environ.get("FILTER_REPO", "F:/tmp-video/herramientas/filter-repo")
+def _temporal():
+    """El temporal de `rutas.json` (ya con las raices de este sistema), o `tmp`."""
+    try:
+        cfg = raices.cargar(os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "rutas.json"))
+        return cfg.get("temporal", "tmp").rstrip("/")
+    except (OSError, ValueError):
+        return "tmp"
+
+
+COPIA = os.environ.get("VIDEO_PUBLICAR", f"{_temporal()}/publicar")
+FILTER_REPO = os.environ.get("FILTER_REPO", f"{_temporal()}/herramientas/filter-repo")
 #: Lo personal que quedó en el código de entonces: se cambia en todo el historial.
 SUSTITUYE = [
     ("", ""),

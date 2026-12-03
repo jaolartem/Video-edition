@@ -49,6 +49,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from beats import VELOCIDAD  # noqa: E402
 
+
+def _temporal():
+    """`$TMPDIR` si lo puso quien llama; si no, el temporal de `rutas.json`."""
+    if os.environ.get("TMPDIR"):
+        return os.environ["TMPDIR"]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rutas
+    return rutas.TEMPORAL
+
 #: De dónde se sacan los vídeos entregados. Es la copia que Jaime miró, traída
 #: de Drive: la única fuente que queda de ese montaje.
 ENTREGADO = "out/entregado-19h/reel-R{n}.mp4"
@@ -71,7 +80,7 @@ def _palabras(txt):
 
 def transcribir(mp4, idioma):
     """Lo que dice el vídeo entregado, palabra a palabra con su segundo."""
-    tmp = os.path.join(os.environ.get("TMPDIR", "F:/tmp-video"), "recon.wav")
+    tmp = os.path.join(_temporal(), "recon.wav")
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", mp4,
                     "-vn", "-ac", "1", "-ar", "16000", tmp], check=True)

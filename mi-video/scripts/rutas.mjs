@@ -16,8 +16,10 @@
  */
 import fs from "fs";
 import path from "path";
+import { cargar } from "./raices.mjs";
 
-const cfg = JSON.parse(fs.readFileSync("rutas.json", "utf8"));
+/** Ya con las raíces de este sistema puestas (`{datos}/brutos` → ruta real). */
+const cfg = cargar();
 
 const deArg = (nombre) => {
   const i = process.argv.indexOf(`--${nombre}`);

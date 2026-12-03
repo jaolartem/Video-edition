@@ -126,17 +126,20 @@ export PYTHONIOENCODING=utf-8
 #
 # Se para, no se avisa: un render que empieza mal tarda veinte minutos en
 # fallar, y el error que da habla de disco sin decir cuál.
-_EN_C=$(node -e "
-  const r = JSON.parse(require('fs').readFileSync('rutas.json','utf8'));
+# En Linux el disco del sistema no lo dice la letra (todo empieza por \`/\`) sino
+# el dispositivo: lo decide \`raices.mjs\`, que lee las rutas ya resueltas.
+_EN_C=$(node --input-type=module -e "
+  const m = await import('./scripts/raices.mjs');
+  const r = m.cargar();
   const mal = Object.entries(r)
-    .filter(([k, v]) => typeof v === 'string' && !k.startsWith('_'))
-    .filter(([, v]) => /^[Cc]:|^\/c\//.test(v))
+    .filter(([k, v]) => typeof v === 'string' && !k.startsWith('_') && /[\\/]/.test(v))
+    .filter(([, v]) => m.enDiscoDelSistema(v))
     .map(([k, v]) => k + '=' + v);
   console.log(mal.join(' '));
 " 2>/dev/null)
 if [ -n "$_EN_C" ]; then
-  echo "entorno.sh: hay rutas en C: y aqui no se produce en C: -> $_EN_C" >&2
-  echo "  Se corrigen en rutas.json. Todo el proyecto vive en F:." >&2
+  echo "entorno.sh: hay rutas en el disco del sistema y aqui no se produce ahi -> $_EN_C" >&2
+  echo "  Se corrigen en rutas.json (raices): todo el proyecto vive en el disco de datos." >&2
   return 1 2>/dev/null || exit 1
 fi
 # **Que el temporal no apunte a C: y que quede sitio, lo comprueba

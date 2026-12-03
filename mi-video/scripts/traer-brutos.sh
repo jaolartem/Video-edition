@@ -11,7 +11,7 @@
 set -e
 # Todo sale de rutas.json: de donde se trae (fuentes.drive) y a donde va
 # (origen). Cambiar de disco es editar ese fichero, no este script.
-ORIGEN=$(node -e "console.log(JSON.parse(require('fs').readFileSync('rutas.json','utf8')).fuentes.drive)")
+ORIGEN=$(node -e "import('./scripts/raices.mjs').then(m=>console.log(m.cargar().fuentes.drive))")
 DESTINO=$(node -e "import('./scripts/rutas.mjs').then(m=>console.log(m.rutas.origen))")
 mapfile -t TOMAS < <(node -e "console.log(Object.values(JSON.parse(require('fs').readFileSync('rutas.json','utf8')).tomas).join('
 '))")

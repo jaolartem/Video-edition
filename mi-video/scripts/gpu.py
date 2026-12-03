@@ -263,6 +263,16 @@ def _sondar_video():
     no lo que la maquina hace. Aqui salen siete y esta tarjeta no hace ni cuda
     ni qsv ni vaapi.
     """
+    if os.name != "nt":
+        # **En Linux se decodifica en CPU a proposito**, no por caida. D3D11 no
+        # existe aqui, y su equivalente, VA-API (`-hwaccel vaapi`), se midio el
+        # 3-12-2026 en esta tarjeta (RX 5600 XT, Mesa) contra la CPU: mas LENTO
+        # —4,0 s frente a 2,5 s por minuto de `americana.mp4`, 0,61x— y ademas
+        # rompe la condicion de arriba: `format=gray` sale distinto de la CPU
+        # (`yuv420p` si coincide). Lento y distinto: no se enchufa.
+        return {"decodificador": None,
+                "por_que": "en Linux se decodifica en CPU: VA-API medido mas "
+                           "lento (0,61x) y no identico en format=gray"}
     muestra = os.path.join(rutas.temporal("gpu"), "sonda.mp4")
     if not os.path.exists(muestra):
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",

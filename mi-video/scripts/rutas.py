@@ -9,7 +9,11 @@ import os
 import re
 import sys
 
-_cfg = json.load(open("rutas.json", encoding="utf-8"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import raices  # noqa: E402
+
+#: Ya con las raices de este sistema puestas (`{datos}/brutos` -> ruta real).
+_cfg = raices.cargar("rutas.json")
 
 
 def _de_arg(nombre):
@@ -37,7 +41,7 @@ TRABAJO = _cfg.get("trabajo", "work")
 #: Donde se dejan las voces para limpiar y de donde se recogen. Va en F:
 #: porque es la memoria de trabajo; G: guarda solo lo final. `RECOGER`
 #: incluye ademas las carpetas donde el pueda haber dejado algo ya.
-LIMPIAR = _barras(_cfg.get("limpiar", "F:/Edicion de video/Audio para limpiar"))
+LIMPIAR = _barras(_cfg.get("limpiar", "Audio para limpiar"))
 PUBLICO = _cfg.get("publico", "public")
 FUENTES = _cfg.get("fuentes", {})
 # La carpeta de Drive sale de `rutas.json`: escrita aqui seguia en G: cuando

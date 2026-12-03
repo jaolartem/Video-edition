@@ -44,7 +44,12 @@ def leer(p):
 
 
 def main():
-    antes_dir = sys.argv[1] if len(sys.argv) > 1 else "F:/tmp-video/antes-4p"
+    if len(sys.argv) > 1:
+        antes_dir = sys.argv[1]
+    else:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rutas
+        antes_dir = f"{rutas.TEMPORAL}/antes-4p"
     print("MEDIDAS RELACIONALES (las dos corridas, misma definicion)")
     print(f"  {'cinta':<16} {'palabras':>16} {'tramos':>13} {'acuerdo':>13}"
           f" {'dudosos':>11} {'estiradas':>11}")

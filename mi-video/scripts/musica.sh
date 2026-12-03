@@ -35,7 +35,8 @@
 set -e
 cd "$(dirname "$0")/.."
 
-export TMPDIR="F:/tmp-video"
+# El temporal de `rutas.json`, ya resuelto para este sistema (antes, `F:/tmp-video` escrito aquí).
+export TMPDIR="$(node -e "import('./scripts/rutas.mjs').then(m=>console.log(m.rutas.temporal))")"
 export TEMP="$TMPDIR"
 export TMP="$TMPDIR"
 mkdir -p "$TMPDIR" out/entrega out/revision

@@ -24,6 +24,7 @@
  * No es el valor por defecto a propósito: escribir ahí modifica el estado de la
  * aplicación y eso lo autoriza el usuario, no el script.
  */
+import { cargar } from "./raices.mjs";
 import { execFileSync } from "child_process";
 import crypto from "crypto";
 import fs from "fs";
@@ -31,12 +32,14 @@ import path from "path";
 
 /**
  * CapCut puede tener varias raíces de proyectos a la vez. En esta máquina hay
- * dos: la de instalación y una en `F:/CapCut Drafts`, que es la que la
+ * dos: la de instalación y la de `rutas.json → capcut`, que es la que la
  * aplicación está usando de verdad. Se buscan las dos y se prefiere la que
  * contenga la plantilla pedida.
  */
 const DRAFT_ROOTS = [
-  "F:/CapCut Drafts",
+  // CapCut sólo existe en Windows; la raíz se declara en `rutas.json → capcut`
+  // (relativa a sus raíces, como las demás) y, si no está, se busca sólo la de instalación.
+  (() => { try { return cargar().capcut ?? ""; } catch { return ""; } })(),
   path.join(process.env.LOCALAPPDATA ?? "", "CapCut", "User Data", "Projects", "com.lveditor.draft"),
 ].filter((d) => fs.existsSync(d));
 

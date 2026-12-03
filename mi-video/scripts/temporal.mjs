@@ -47,6 +47,7 @@
  *   node scripts/temporal.mjs              # dice donde esta y cuanto queda
  *   eval "$(node scripts/temporal.mjs --exportar)"   # lo que hace `entorno.sh`
  */
+import { enDiscoDelSistema } from "./raices.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { rutas } from "./rutas.mjs";
@@ -114,7 +115,7 @@ export function base() {
         " TMPDIR/TEMP/TMP y no lo dice. Se corrige `temporal` en rutas.json.",
     );
   }
-  if (path.parse(abs).root.toLowerCase() === discoSistema().toLowerCase()) {
+  if (enDiscoDelSistema(abs)) {
     throw new Error(
       `el temporal apunta a «${abs}», que es el disco de arranque, y aqui no` +
         " se produce ahi. Se corrige `temporal` en rutas.json.",

@@ -8,6 +8,7 @@
  *   node scripts/usar-brutos-locales.mjs          # a local
  *   node scripts/usar-brutos-locales.mjs --drive  # volver a Drive
  */
+import { cargar } from "./raices.mjs";
 import fs from "fs";
 import path from "path";
 
@@ -16,7 +17,7 @@ import path from "path";
 const { rutas } = await import("./rutas.mjs");
 const LOCAL = rutas.origen;
 const aDrive = process.argv.includes("--drive");
-const DRIVE = JSON.parse(fs.readFileSync("rutas.json", "utf8")).fuentes.drive;
+const DRIVE = cargar().fuentes.drive;
 const enDrive = (toma) => {
   const pila = [DRIVE];
   while (pila.length) {

@@ -38,7 +38,7 @@ const spec = JSON.parse(fs.readFileSync('src/reels.json', 'utf8'));
 const salidaDir = 'out/audio-voz';
 fs.mkdirSync(salidaDir, {recursive: true});
 
-const dirBundle = path.join(rutas.temporal ?? 'F:/tmp-video', `sfx-${process.pid}`);
+const dirBundle = path.join(rutas.temporal, `sfx-${process.pid}`);
 console.log('empaquetando…');
 const servedUrl = await bundle({
   entryPoint: path.resolve('src/index.ts'),

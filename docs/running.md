@@ -37,6 +37,31 @@ Notes on tools:
   must come before `-i`, and the output pixel format is declared explicitly so
   frames are identical either way.
 
+### On Linux
+
+Tested on Ubuntu 26.04 with an AMD card. The machine wants Python 3.11 (for
+`mediapipe`) and Node 24, which a Conda environment provides without touching
+the system:
+
+```bash
+conda create -n video -c conda-forge python=3.11 nodejs=24
+conda activate video
+python -m pip install numpy scipy opencv-python mediapipe Pillow pyflakes
+npm ci
+```
+
+whisper.cpp has no Linux release to download, so it is built from source: with
+`-DGGML_VULKAN=ON` for the card and a second CPU build in `cpu/`, exactly as on
+Windows. Install the binaries **with the `.exe` names** (`whisper-cli.exe`,
+`cpu/whisper-cli.exe`): Linux does not care about the extension and `gpu.py`
+then needs no change. Put them, with `ggml-medium.bin` and `ggml-small.bin`, in
+`rutas.json → linea.compartido.whisper.cpp` and link that folder as
+`mi-video/whisper.cpp`. `python scripts/gpu.py` should then say `whisper va
+por Vulkan0`.
+
+Video is decoded on the CPU on Linux on purpose: VA-API was measured slower
+than the CPU on that card and not pixel-identical in `format=gray` (C-755).
+
 ## 2. Paths and disks
 
 - Declare every path in `rutas.json`. Copy raw recordings to a local disk
@@ -70,7 +95,7 @@ and no requests pending in the line (or the explicit flag).
 
 ## 4. Start the line
 
-From a Git Bash terminal, in `<root>/codigo/mi-video`, naming the pieces:
+From a terminal (Git Bash on Windows), in `<root>/codigo/mi-video`, naming the pieces:
 
 ```bash
 bash scripts/arrancar.sh 1 2 3             # LLM steps answered by the Claude CLI
@@ -152,6 +177,7 @@ versions, or move pieces back.
 | Variable | Effect |
 |---|---|
 | `VIDEO_ORIGEN`, `VIDEO_DESTINO`, `VIDEO_TMP` | Override `rutas.json` paths for one run |
+| `VIDEO_RAIZ_<NAME>` | Override one of `rutas.json → raices` (e.g. `VIDEO_RAIZ_DATOS`) |
 | `VIDEO_CONFIG` | Location of the configuration folder |
 | `VIDEO_GPU=0` | Do not use the GPU for whisper or decoding |
 | `OFICIOS_POR_BASH=0` | Do not call the Claude CLI for LLM steps; leave requests for session agents (set by `--agentes`) |

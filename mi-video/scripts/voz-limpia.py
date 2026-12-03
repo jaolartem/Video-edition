@@ -186,7 +186,7 @@ def exportar(n):
     else:
         pares = list(zip(edl["segmentos"], edl["detalle"]))
     os.makedirs("out/audio-voz", exist_ok=True)
-    os.makedirs("F:/tmp-video/voz", exist_ok=True)
+    os.makedirs(f"{rutas.TEMPORAL}/voz", exist_ok=True)
     out = f"out/audio-voz/{BASE_VOZ.format(slug=slug)}.wav"
     # **La voz sale del CORTE, no de volver a pegar la cinta.**
     #
@@ -221,14 +221,14 @@ def exportar(n):
         return _repartir(out)
     trozos = []
     for i, (r, d) in enumerate(pares):
-        f = f"F:/tmp-video/voz/{slug}-{i:03d}.wav"
+        f = f"{rutas.TEMPORAL}/voz/{slug}-{i:03d}.wav"
         subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-ss", str(r[0]),
              "-i", _ru.cinta(d['toma']),
              "-t", str(round(r[1] - r[0], 3)), "-vn",
              "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "1", f], check=True)
         trozos.append(f)
-    lista = f"F:/tmp-video/voz/{slug}.txt"
+    lista = f"{rutas.TEMPORAL}/voz/{slug}.txt"
     open(lista, "w", encoding="utf-8").write(
         "\n".join("file '{}'".format(t) for t in trozos) + "\n")
     out = f"out/audio-voz/{BASE_VOZ.format(slug=slug)}.wav"
@@ -536,7 +536,7 @@ def integrar(n, ver=False):
           + (f", parecido {casa:.2f})" if casa is not None else ")"))
     if ver:
         return True
-    tmp = f"F:/tmp-video/reel-R{n}-voz.mp4"
+    tmp = f"{rutas.TEMPORAL}/reel-R{n}-voz.mp4"
     # **Se MEZCLA la voz limpia con los efectos, no se sustituye la pista.**
     #
     # Esto hacia `-map 0:v -map 1:a`: video del render y audio SOLO del wav.

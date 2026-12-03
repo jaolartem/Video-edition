@@ -330,9 +330,9 @@ def main():
     ap.add_argument("reels", nargs="*", type=int)
     ap.add_argument("--hazlo", action="store_true")
     a = ap.parse_args()
-    tmp = os.environ.get("TMPDIR", "F:/tmp-video")
-    os.makedirs(tmp, exist_ok=True)
     import rutas
+    tmp = os.environ.get("TMPDIR", rutas.TEMPORAL)
+    os.makedirs(tmp, exist_ok=True)
     for n in (a.reels or rutas.piezas()):
         s = f"reel-{n:02d}"
         # **La misma voz que se mezcla es la que se mide.** Aqui se cogia la

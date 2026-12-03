@@ -143,8 +143,9 @@ What the operator agent is told, and the project's memory of its mistakes.
 
 ## Paths (`rutas`): `mi-video/rutas.json`
 
-The only place a path is written. Read by `scripts/rutas.py` and
-`scripts/rutas.mjs`. Precedence, strongest first: command-line flag
+The only place a path is written. Read through `scripts/raices.py` /
+`scripts/raices.mjs` (which resolve the roots below) by `scripts/rutas.py`,
+`scripts/rutas.mjs` and every other script that needs a path. Precedence, strongest first: command-line flag
 (`--origen`, `--destino`, `--tmp`), environment (`VIDEO_ORIGEN`,
 `VIDEO_DESTINO`, `VIDEO_TMP`), then the file.
 
@@ -163,6 +164,28 @@ The only place a path is written. Read by `scripts/rutas.py` and
 | `linea` | object | `raiz`: the production root (`<root>`); `compartido`: name → path of heavy tools linked into each deployment (e.g. `whisper.cpp`) |
 | `_*`, `herramientas` | — | Notes for humans; not read by code |
 
-The lock (`hooks/no-a-mano.py`) reads `linea.raiz` to know which root to
-protect. The configuration folder is not protected: it is a tool an agent may
+### Roots (`raices`)
+
+Paths are written **relative to roots**, so one configuration serves Windows and
+Linux. Each root is declared per system (`nt` = Windows, `posix` = Linux), and
+`{name}` in any path is replaced by that root on the running system:
+
+```json
+"raices": {
+  "datos": {"nt": "E:/video",    "posix": "/datos/video"},
+  "drive": {"nt": "I:/My Drive", "posix": "~/Drive/<account>"}
+},
+"origen":   "{datos}/brutos",
+"temporal": "{datos}/tmp",
+"linea":    {"raiz": "{datos}/linea", "compartido": {"whisper.cpp": "{datos}/herramientas/whisper.cpp"}}
+```
+
+`VIDEO_RAIZ_<NAME>` (e.g. `VIDEO_RAIZ_DATOS`) overrides a root for one run.
+Paths without braces are left as they are (`work`, `public` stay relative to
+`mi-video/`). A path that uses a root the file does not declare for this
+system stops with the root's name. "Not on the system disk" is checked by drive
+letter on Windows and by device (`st_dev` against `/`) on Linux.
+
+The lock (`hooks/no-a-mano.py`) reads `linea.raiz`, resolved through the same
+roots, to know which root to protect. The configuration folder is not protected: it is a tool an agent may
 edit, and it reaches the line only through `desplegar.py`.

@@ -44,7 +44,7 @@ fs.mkdirSync(salidaDir, {recursive: true});
 
 // Misma carpeta por proceso y misma cache apagada que `render.mjs`: lo que se
 // oye no puede ser mas viejo que lo que se compuso.
-const dirBundle = path.join(rutas.temporal ?? 'F:/tmp-video', `oir-${process.pid}`);
+const dirBundle = path.join(rutas.temporal, `oir-${process.pid}`);
 console.log('empaquetando…');
 const servedUrl = await bundle({
   entryPoint: path.resolve('src/index.ts'),

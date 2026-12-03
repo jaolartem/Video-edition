@@ -61,8 +61,24 @@ def _de_json(ruta, *claves, defecto=None):
         return defecto
 
 
+def _linea():
+    """`rutas.json → linea.raiz`, **con las raíces de este sistema puestas** (C-755).
+
+    Leída en crudo es `{datos}/linea`, que no coincide con ninguna ruta: el
+    cerrojo se habría quedado sin zona, abierto y callado. Así que se resuelve
+    con `raices.py`, el mismo que usa la línea, y sólo si no se puede cargar se
+    cae a la lectura cruda de antes.
+    """
+    try:
+        sys.path.insert(0, os.path.join(BASE, "mi-video", "scripts"))
+        import raices
+        return raices.cargar(os.path.join(BASE, "mi-video", "rutas.json"))["linea"]["raiz"]
+    except Exception:                              # noqa: BLE001
+        return _de_json("mi-video/rutas.json", "linea", "raiz", defecto="")
+
+
 #: La línea en marcha, la que declara la configuración (`rutas.json`).
-LINEA = _norm(_de_json("mi-video/rutas.json", "linea", "raiz", defecto="")).rstrip("/")
+LINEA = _norm(_linea() if BASE else "").rstrip("/")
 #: Zonas por sitio: la línea entera. La configuración es herramienta (C-754).
 SITIOS = tuple(z for z in (LINEA + "/" if LINEA else "", "/" + LINEA.replace(":", "", 1) + "/"
                            if LINEA else "") if z)
@@ -207,9 +223,27 @@ CASOS = [
 ]
 
 
+def _en_esta_linea(caso):
+    """Los casos se escribieron con `F:/linea`; se prueban contra la línea declarada.
+
+    Si no, en una máquina cuya línea vive en otro sitio (Linux: `/datos/video/linea`)
+    las denegaciones «fallan» sin que el cerrojo haya cambiado, o peor, pasan
+    aunque el cerrojo esté abierto.
+    """
+    linea = LINEA or "f:/linea"
+
+    def cambia(v):
+        if isinstance(v, str):
+            return (v.replace("F:/linea", linea)
+                    .replace("F:\\linea", linea.replace("/", "\\")))
+        return v
+    t, i, pasa = caso
+    return t, {k: cambia(v) for k, v in i.items()}, pasa
+
+
 def probar():
     malos = 0
-    for t, i, pasa in CASOS:
+    for t, i, pasa in map(_en_esta_linea, CASOS):
         try:
             decide({"tool_name": t, "tool_input": i})
             ok = pasa

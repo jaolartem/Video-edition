@@ -41,7 +41,10 @@ import tarfile
 import time
 
 AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # mi-video/
-CFG = json.load(open(os.path.join(AQUI, "rutas.json"), encoding="utf-8"))
+sys.path.insert(0, os.path.join(AQUI, "scripts"))
+import raices  # noqa: E402
+
+CFG = raices.cargar(os.path.join(AQUI, "rutas.json"))
 
 #: Los datos de la línea: entran en `codigo/mi-video/` por enlace, no se copian.
 DATOS = ("ads", "work", "out", "public")
@@ -76,7 +79,9 @@ def comprobar():
     for nombre, orden in COMPROBACIONES:
         r = subprocess.run(orden, cwd=AQUI, env=env, capture_output=True,
                            text=True, encoding="utf-8", errors="replace",
-                           shell=(orden[0] == "npm"))
+                           # `npm` es un .cmd en Windows y pide shell; en Linux
+                           # shell=True con una lista corre sólo «npm», sin argumentos.
+                           shell=(os.name == "nt" and orden[0] == "npm"))
         print(f"  {'ok ' if r.returncode == 0 else 'NO '} {nombre}")
         if r.returncode != 0:
             print("\n".join((r.stdout + r.stderr).strip().splitlines()[-15:]))
@@ -122,13 +127,21 @@ def arbol(sha) -> dict:
 
 
 def _enlace(enlace, destino):
-    """Un enlace de directorio (junction): no pide permisos de administrador."""
+    """Un enlace de directorio que no pide permisos de administrador.
+
+    En Windows es una junction (`mklink /J`); en Linux, un enlace simbólico, que
+    allí no pide nada y hace lo mismo: el código ve los datos donde los espera.
+    """
     os.makedirs(destino, exist_ok=True)
     if os.path.lexists(enlace):
         return
     os.makedirs(os.path.dirname(enlace), exist_ok=True)
-    subprocess.run(["cmd", "/c", "mklink", "/J", os.path.normpath(enlace),
-                    os.path.normpath(destino)], check=True, capture_output=True)
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", os.path.normpath(enlace),
+                        os.path.normpath(destino)], check=True, capture_output=True)
+    else:
+        os.symlink(os.path.normpath(destino), os.path.normpath(enlace),
+                   target_is_directory=True)
 
 
 def enlazar(raiz):
@@ -251,7 +264,7 @@ def anotar(raiz, sha, rama, comprobado, configuracion=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ref", nargs="?", default="HEAD")
-    ap.add_argument("--raiz", default=CFG.get("linea", {}).get("raiz", "F:/linea"))
+    ap.add_argument("--raiz", default=CFG.get("linea", {}).get("raiz"), required=not CFG.get("linea", {}).get("raiz"))
     ap.add_argument("--ver", action="store_true", help="dice qué cambiaría y no toca nada")
     ap.add_argument("--sin-comprobar", action="store_true",
                     help="emergencia: queda escrito en DESPLIEGUE que no se comprobó")
