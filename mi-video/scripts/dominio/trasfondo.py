@@ -133,7 +133,7 @@ def _gris(video, cuadro, desde=None, dura=None):
     tramo = [] if desde is None else ["-ss", f"{desde:.3f}", "-t", f"{dura:.3f}"]
     crudo = subprocess.run(
         ["ffmpeg", "-v", "error", *gpu.decodifica(), *tramo, "-i", video,
-         "-vf", f"fps={MUESTRAS},format=gray,scale={ANCHO}:{ALTO}",
+         "-vf", gpu.filtro(f"fps={MUESTRAS},format=gray,scale={ANCHO}:{ALTO}"),
          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         capture_output=True).stdout
     n = ANCHO * ALTO

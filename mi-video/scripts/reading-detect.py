@@ -38,7 +38,7 @@ W = 270
 def gray(source, t):
     raw = subprocess.run(
         ["ffmpeg", "-v", "error"] + gpu.decodifica() + ["-ss", str(t), "-i", source,
-         "-frames:v", "1", "-vf", f"scale={W}:-1,format=gray",
+         "-frames:v", "1", "-vf", gpu.filtro(f"scale={W}:-1,format=gray"),
          "-f", "rawvideo", "-"],
         capture_output=True).stdout
     if not raw:

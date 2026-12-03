@@ -158,15 +158,16 @@ def _sondar():
                         "-nf", "-t", "2"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     err = (r.stderr or b"").decode("utf8", "replace")
-    tarjeta = TARJETA.search(err)
+    # Todas las que registra ggml, en su orden: el indice es el de `-dev N`.
+    tarjetas = [x.strip() for x in TARJETA.findall(err)]
     usando = USANDO.search(err)
-    if not tarjeta or not usando or usando.group(1).lower().startswith("cpu"):
-        return {"tarjeta": tarjeta.group(1).strip() if tarjeta else None,
+    if not tarjetas or not usando or usando.group(1).lower().startswith("cpu"):
+        return {"tarjeta": tarjetas[0] if tarjetas else None, "tarjetas": [],
                 "backend": None,
                 "por_que": ("el binario corre en CPU: es una build sin backend"
                             " de GPU  ->  docs/entorno.md, gotcha 4")}
-    return {"tarjeta": tarjeta.group(1).strip(), "backend": usando.group(1),
-            "por_que": ""}
+    return {"tarjeta": tarjetas[0], "tarjetas": tarjetas,
+            "backend": usando.group(1), "por_que": ""}
 
 
 def esta(refrescar=False):
@@ -185,7 +186,7 @@ def esta(refrescar=False):
     if not refrescar and os.path.exists(cache):
         try:
             d = json.load(open(cache, encoding="utf-8"))
-            if d.get("huella") == huella:
+            if d.get("huella") == huella and "tarjetas" in d:
                 return d
         except Exception:                          # noqa: BLE001
             pass
@@ -202,16 +203,33 @@ def whisper():
     forma en que C-56 se convirtio en un fallo: cuando `main.exe` paso a ser un
     stub que sale con exito sin transcribir, hubo que corregirlo en ocho sitios.
     Un solo seam hace que el proximo cambio de binario sea una linea.
+
+    Con varias tarjetas, cada llamada se lleva la siguiente (`-dev N`, el
+    indice de ggml) por turnos entre procesos; `sello()` dice cual fue.
     """
-    if esta()["backend"] or not os.path.exists(CLI_CPU):
+    global _ULTIMA
+    d = esta()
+    if d["backend"] or not os.path.exists(CLI_CPU):
+        tarjetas = d.get("tarjetas") or []
+        if d["backend"] and len(tarjetas) > 1:
+            _ULTIMA = _turno("whisper", len(tarjetas))
+            return [CLI, "-dev", str(_ULTIMA)]
+        _ULTIMA = 0
         return [CLI]
     return [CLI_CPU]
+
+
+#: La tarjeta que se llevo la ultima llamada a `whisper()` en este proceso.
+_ULTIMA = 0
 
 
 def sello():
     """Que produjo este transcript. Va al fichero, no a la pantalla."""
     d = esta()
-    return f"{d['backend'].lower()}:{d['tarjeta']}" if d["backend"] else "cpu"
+    if not d["backend"]:
+        return "cpu"
+    tarjetas = d.get("tarjetas") or [d["tarjeta"]]
+    return f"{d['backend'].lower()}:{tarjetas[min(_ULTIMA, len(tarjetas) - 1)]}"
 
 
 # ── decodificar video por la tarjeta ────────────────────────────────────────
@@ -248,63 +266,178 @@ def sello():
 # croma**. Y la unica ruta `rgb24` del repo —`text-behind.py`— ademas no lo
 # necesita: medida, la tarjeta va mas LENTA (0,74 s -> 0,86 s, 0,86x) y el
 # decodificado es el 1,6% de su corrida.
-DECODIFICADOR = ["-hwaccel", "d3d11va"]
+#
+# **Y en Linux la condicion se cumple entera, con un paso mas** (C-756). Medido
+# el 3-12-2026 en la RX 5600 XT sobre brutos reales (HEVC 4K de abril y octubre,
+# HEVC 8K de noviembre), 6 s de cada uno:
+#
+#   4K abril    CPU 4,91 s   VA-API 2,19 s   **Vulkan 1,96 s   2,5x**
+#   4K octubre  CPU 4,33 s   VA-API 2,91 s   **Vulkan 2,86 s   1,5x**
+#   8K          CPU 13,40 s  VA-API 17,33 s  **Vulkan 7,63 s   1,75x**
+#
+# Vulkan gana en los tres y VA-API pierde contra la CPU en 8K: por eso Vulkan va
+# primero. El plano Y sale **identico** de la CPU y de la tarjeta
+# (`extractplanes=y`); lo que cambia es la conversion de despues, porque la
+# tarjeta entrega NV12 y la CPU yuv420p. **Reempaquetar a yuv420p antes de
+# cualquier filtro** —sin perdida: es mover bytes— deja todo igual a la CPU,
+# `rgb24` incluido, que en D3D11 no lo estaba. Eso lo pone `filtro()`.
+#
+# **Varias tarjetas.** Se sondea cada una por separado y se reparten las
+# llamadas por turnos (`_turno`). Una que no decodifica no entra: `llvmpipe`,
+# que es la CPU haciendose pasar por tarjeta, dice «Device does not support the
+# VK_KHR_video_decode_queue extension» **y aun asi sale con 0 y los mismos
+# pixeles**, porque ffmpeg cae a CPU sin avisar. Por eso la sonda exige
+# stderr limpio, no solo codigo 0 y salida igual.
+
+#: Por sistema, en orden de preferencia. Se queda el primer tipo con alguna
+#: tarjeta que pase: dos tipos a la vez serian la misma tarjeta dos veces.
+CANDIDATOS = {"nt": ("d3d11va",), "posix": ("vulkan", "vaapi")}
+SISTEMA = "nt" if os.name == "nt" else "posix"
+#: Cuantos indices se prueban por tipo (Vulkan, D3D11). VA-API va por nodo.
+MAX_TARJETAS = 8
+_SELECCION = re.compile(r"Device \d+ selected: (.+?) \((\w[\w ]*)\)")
+#: Si se sube la forma de lo guardado, lo viejo no vale.
+ESQUEMA_VIDEO = 2
+
+
+def _args(tipo, dispositivo):
+    """Lo que va delante del `-i` para decodificar con ESA tarjeta."""
+    return ["-hwaccel", tipo, "-hwaccel_device", str(dispositivo)]
+
+
+def _muestras():
+    """Dos h264/hevc diminutos: los dos codecs que graban las camaras."""
+    d = rutas.temporal("gpu")
+    hechas = []
+    for codec, enc in (("h264", "libx264"), ("hevc", "libx265")):
+        m = os.path.join(d, f"sonda-{codec}.mp4")
+        if not os.path.exists(m):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc=size=640x360:rate=5:duration=1", "-c:v", enc,
+                            *(["-x265-params", "log-level=error"] if codec == "hevc" else []),
+                            "-pix_fmt", "yuv420p", m], capture_output=True)
+        if os.path.exists(m):
+            hechas.append(m)
+    return hechas
+
+
+def _huella(args, muestra):
+    """`(codigo, huella de los pixeles, stderr)` decodificando `muestra`."""
+    import hashlib
+    r = subprocess.run(["ffmpeg", "-v", "error", *args, "-i", muestra, "-vf",
+                        "format=yuv420p,format=gray", "-f", "rawvideo", "-"],
+                       capture_output=True)
+    return (r.returncode, hashlib.sha256(r.stdout).hexdigest() if r.stdout else "",
+            (r.stderr or b"").decode("utf8", "replace").strip())
+
+
+def _dispositivos(tipo):
+    if tipo == "vaapi":
+        import glob
+        return sorted(glob.glob("/dev/dri/renderD*"))
+    return list(range(MAX_TARJETAS))
+
+
+def _nombre(tipo, d, muestra):
+    """El nombre que da el propio driver; el tipo `cpu` no es una tarjeta."""
+    if tipo != "vulkan":
+        return (f"{tipo} {d}", "")
+    r = subprocess.run(["ffmpeg", "-v", "verbose", *_args(tipo, d), "-i", muestra,
+                        "-frames:v", "1", "-f", "null", "-"], capture_output=True)
+    m = _SELECCION.search((r.stderr or b"").decode("utf8", "replace"))
+    return (m.group(1).strip(), m.group(2).strip()) if m else (f"vulkan {d}", "")
 
 
 def _sondar_video():
-    """Decodifica de verdad un h264 diminuto con la tarjeta. Si no, no vale.
+    """Cada tarjeta, decodificando de verdad h264 y hevc. Si no, no vale.
 
-    **No cuelga de `esta()`**, y estuvo a punto: son dos caminos distintos.
-    `esta()` dice si whisper tiene backend de Vulkan; esto dice si ffmpeg sabe
-    decodificar por D3D11. Puede haber lo segundo sin lo primero —basta el
-    driver— y atarlos habria tirado 2,5x por una comprobacion que no tocaba.
+    **No cuelga de `esta()`**: son dos caminos distintos. `esta()` dice si
+    whisper tiene backend de GPU; esto dice si ffmpeg decodifica por la tarjeta.
 
-    `ffmpeg -hwaccels` tampoco sirve: lista lo que el binario trae compilado,
-    no lo que la maquina hace. Aqui salen siete y esta tarjeta no hace ni cuda
-    ni qsv ni vaapi.
+    Una tarjeta entra si, con las dos muestras, sale con 0, **sin nada en
+    stderr** y con los mismos pixeles que la CPU tras reempaquetar a yuv420p.
     """
-    if os.name != "nt":
-        # **En Linux se decodifica en CPU a proposito**, no por caida. D3D11 no
-        # existe aqui, y su equivalente, VA-API (`-hwaccel vaapi`), se midio el
-        # 3-12-2026 en esta tarjeta (RX 5600 XT, Mesa) contra la CPU: mas LENTO
-        # —4,0 s frente a 2,5 s por minuto de `americana.mp4`, 0,61x— y ademas
-        # rompe la condicion de arriba: `format=gray` sale distinto de la CPU
-        # (`yuv420p` si coincide). Lento y distinto: no se enchufa.
-        return {"decodificador": None,
-                "por_que": "en Linux se decodifica en CPU: VA-API medido mas "
-                           "lento (0,61x) y no identico en format=gray"}
-    muestra = os.path.join(rutas.temporal("gpu"), "sonda.mp4")
-    if not os.path.exists(muestra):
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
-                            "-i", "testsrc=size=320x240:rate=5:duration=1",
-                            "-c:v", "libx264", "-pix_fmt", "yuv420p", muestra],
-                           capture_output=True)
-        if r.returncode or not os.path.exists(muestra):
-            return {"decodificador": None,
-                    "por_que": "no se pudo crear la muestra: ¿hay ffmpeg?"}
-    r = subprocess.run(["ffmpeg", "-v", "error"] + DECODIFICADOR
-                       + ["-i", muestra, "-vf", "format=gray",
-                          "-f", "rawvideo", "-"], capture_output=True)
-    if r.returncode or not r.stdout:
-        return {"decodificador": None,
-                "por_que": f"d3d11va no decodifica: "
-                           f"{(r.stderr or b'')[-120:].decode('utf8', 'replace')}"}
-    return {"decodificador": DECODIFICADOR[1], "por_que": ""}
+    muestras = _muestras()
+    if not muestras:
+        return {"tarjetas": [], "decodificador": None,
+                "por_que": "no se pudo crear la muestra: ¿hay ffmpeg?"}
+    ref = {m: _huella([], m) for m in muestras}
+    tarjetas, motivos = [], []
+    for tipo in CANDIDATOS[SISTEMA]:
+        for d in _dispositivos(tipo):
+            fallo = ""
+            for m in muestras:
+                rc, h, err = _huella(_args(tipo, d), m)
+                if rc or err or h != ref[m][1]:
+                    fallo = err[-120:] or ("salida distinta de la CPU" if h else "sin salida")
+                    break
+            if fallo:
+                if "Unable to find device" not in fallo and "No such file" not in fallo:
+                    motivos.append(f"{tipo} {d}: {fallo}")
+                continue
+            nombre, clase = _nombre(tipo, d, muestras[0])
+            if clase.lower() == "cpu":
+                continue
+            tarjetas.append({"tipo": tipo, "dispositivo": d, "nombre": nombre})
+        if tarjetas:
+            break
+    return {"tarjetas": tarjetas,
+            "decodificador": tarjetas[0]["tipo"] if tarjetas else None,
+            "por_que": "" if tarjetas else
+            ("ninguna tarjeta decodifica igual que la CPU: " + "; ".join(motivos[:3])
+             if motivos else f"ningun {'/'.join(CANDIDATOS[SISTEMA])} en esta maquina")}
 
 
 def video(refrescar=False):
-    """Si la tarjeta puede decodificar video, y si no por que no."""
+    """Que tarjetas pueden decodificar video, y si ninguna por que no."""
     if APAGADA:
-        return {"decodificador": None, "por_que": "apagada con VIDEO_GPU=0"}
+        return {"tarjetas": [], "decodificador": None,
+                "por_que": "apagada con VIDEO_GPU=0"}
     cache = os.path.join(rutas.temporal("gpu"), "video.json")
     if not refrescar and os.path.exists(cache):
         try:
-            return json.load(open(cache, encoding="utf-8"))
+            d = json.load(open(cache, encoding="utf-8"))
+            if d.get("esquema") == ESQUEMA_VIDEO:
+                return d
         except Exception:                          # noqa: BLE001
             pass
     d = _sondar_video()
+    d["esquema"] = ESQUEMA_VIDEO
     json.dump(d, open(cache, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return d
+
+
+def _turno(clase, n):
+    """A quien le toca: por turnos entre todos los procesos de la maquina.
+
+    `VIDEO_GPU_DISPOSITIVO=<n>` fija una tarjeta (para medir, o para repetir
+    una corrida exactamente). Si el contador no se puede usar, decide el pid:
+    reparte igual, solo que sin orden.
+    """
+    if n <= 1:
+        return 0
+    fijo = os.environ.get("VIDEO_GPU_DISPOSITIVO", "")
+    if fijo.isdigit():
+        return int(fijo) % n
+    p = os.path.join(rutas.temporal("gpu"), f"turno-{clase}")
+    try:
+        with open(p, "a+", encoding="utf-8") as f:
+            if SISTEMA == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX)
+            f.seek(0)
+            k = int(f.read().strip() or 0)
+            f.seek(0)
+            f.truncate()
+            f.write(str(k + 1))
+            f.flush()
+        return k % n
+    except (OSError, ValueError):
+        return os.getpid() % n
 
 
 def decodifica():
@@ -313,8 +446,27 @@ def decodifica():
     Va delante del `-i` a proposito: `-hwaccel` es una opcion de entrada y
     detras del fichero no hace nada — **y no avisa**, simplemente decodifica en
     CPU al doble de tiempo. Es la forma barata de creer que se acelero algo.
+
+    Con varias tarjetas, cada llamada se lleva la siguiente (`_turno`). Va
+    **siempre** con `filtro()` en el `-vf`.
     """
-    return list(DECODIFICADOR) if video()["decodificador"] else []
+    t = video()["tarjetas"]
+    if not t:
+        return []
+    x = t[_turno("video", len(t))]
+    return _args(x["tipo"], x["dispositivo"])
+
+
+def filtro(vf):
+    """El `-vf` que acompaña a `decodifica()`: NV12 -> yuv420p antes de nada.
+
+    Sin perdida, y es lo que hace que la salida sea bit a bit la de la CPU con
+    cualquier filtro detras (`gray`, `rgb24`, `scale`...). En CPU no hace falta
+    —el decodificador ya da yuv420p— y no se pone.
+    """
+    if not video()["tarjetas"] or vf.startswith("format=yuv420p"):
+        return vf
+    return "format=yuv420p," + vf
 
 
 def aviso_si_cae(script):
@@ -410,12 +562,14 @@ def main():
 
     d = esta(refrescar=True)
     if d["backend"]:
-        print(f"whisper va por {d['backend']} · {d['tarjeta']}")
+        print(f"whisper va por {d['backend']} · " + " · ".join(
+            f"{i}: {n}" for i, n in enumerate(d.get("tarjetas") or [d["tarjeta"]])))
     else:
         print(f"whisper va por CPU — {d['por_que']}")
     v = video(refrescar=True)
-    if v["decodificador"]:
-        print(f"video se decodifica por {v['decodificador']}")
+    if v["tarjetas"]:
+        print(f"video se decodifica por {v['decodificador']} · " + " · ".join(
+            f"{x['dispositivo']}: {x['nombre']}" for x in v["tarjetas"]))
     else:
         print(f"video se decodifica en CPU — {v['por_que']}")
 

@@ -50,7 +50,7 @@ def sample_frames(source, times, w=270):
     for t in times:
         raw = subprocess.run(
             ["ffmpeg", "-v", "error"] + gpu.decodifica() + ["-ss", str(t), "-i", source,
-             "-frames:v", "1", "-vf", f"scale={w}:-1,format=gray",
+             "-frames:v", "1", "-vf", gpu.filtro(f"scale={w}:-1,format=gray"),
              "-f", "rawvideo", "-"],
             capture_output=True,
         ).stdout

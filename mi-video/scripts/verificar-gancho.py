@@ -18,7 +18,7 @@ from dominio.idioma import Idioma  # noqa: E402
 
 WH = os.path.join(os.path.dirname(__file__), "..", "whisper.cpp")
 # El binario lo elige `gpu.py`, que es el unico que sabe si hay tarjeta.
-MAIN = gpu.whisper()[0]
+MAIN = gpu.whisper()  # el binario y, con varias tarjetas, su -dev
 MODEL = os.path.join(WH, "ggml-medium.bin")
 VENTANA = 2.0
 # Solape entre ventanas. Sin el, la ULTIMA ventana era el resto —a veces 0,8 s—
@@ -50,7 +50,7 @@ def transcribir(wav, idioma):
     # que "leyo" en el anterior y se inventa la continuidad — que es justo lo
     # que este metodo intenta descartar.
     subprocess.run(
-        [MAIN, "-m", MODEL, *idioma.banderas, "-mc", "0", "-nt", "-oj",
+        [*MAIN, "-m", MODEL, *idioma.banderas, "-mc", "0", "-nt", "-oj",
          "-of", wav[:-4], "-f", wav],
         capture_output=True, check=True)
     with open(wav[:-4] + ".json", encoding="utf-8") as fh:

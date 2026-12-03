@@ -59,8 +59,13 @@ then needs no change. Put them, with `ggml-medium.bin` and `ggml-small.bin`, in
 `mi-video/whisper.cpp`. `python scripts/gpu.py` should then say `whisper va
 por Vulkan0`.
 
-Video is decoded on the CPU on Linux on purpose: VA-API was measured slower
-than the CPU on that card and not pixel-identical in `format=gray` (C-755).
+Video is decoded on the card too. `gpu.py` tries Vulkan first, then VA-API
+(on Windows, D3D11), tests **each card** with an H.264 and an HEVC sample, and
+keeps the ones that decode with a clean stderr and the same pixels as the CPU.
+With several cards, ffmpeg (`-hwaccel_device N`) and whisper (`-dev N`) calls
+take turns across processes; `VIDEO_GPU_DISPOSITIVO=<n>` pins one. Scripts pass
+their filter through `gpu.filtro()`, which repacks the card's NV12 to yuv420p
+first so every output is bit-identical to the CPU (C-756).
 
 ## 2. Paths and disks
 
@@ -180,6 +185,7 @@ versions, or move pieces back.
 | `VIDEO_RAIZ_<NAME>` | Override one of `rutas.json → raices` (e.g. `VIDEO_RAIZ_DATOS`) |
 | `VIDEO_CONFIG` | Location of the configuration folder |
 | `VIDEO_GPU=0` | Do not use the GPU for whisper or decoding |
+| `VIDEO_GPU_DISPOSITIVO=<n>` | With several cards, use only card `n` (whisper and decoding) |
 | `OFICIOS_POR_BASH=0` | Do not call the Claude CLI for LLM steps; leave requests for session agents (set by `--agentes`) |
 | `DISPARO_APAGADO` | Disables the trigger's calls to trades; `arrancar.sh` refuses to start while it is set |
 | `TEMP`, `TMP`, `TMPDIR` | Set by `entorno.sh` / `temporal.mjs` from `rutas.json → temporal` |

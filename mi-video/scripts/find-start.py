@@ -34,7 +34,7 @@ import gpu  # noqa: E402
 from dominio.idioma import ES, Idioma  # noqa: E402
 
 # El binario lo elige `gpu.py`, que es el unico que sabe si hay tarjeta.
-WHISPER = gpu.whisper()[0]
+WHISPER = gpu.whisper()  # el binario y, con varias tarjetas, su -dev
 MODEL = os.path.join("whisper.cpp", "ggml-medium.bin")
 
 
@@ -64,7 +64,7 @@ def transcribir(audio, desde, dur=8.0, idioma: Idioma = ES):
          "-i", audio, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", tmp],
         check=True)
     subprocess.run(
-        [WHISPER, "-m", MODEL, *idioma.banderas, "-f", tmp, "-otxt",
+        [*WHISPER, "-m", MODEL, *idioma.banderas, "-f", tmp, "-otxt",
          "-of", tmp.replace(".wav", ""), "-nt", "-mc", "0"],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return open(tmp.replace(".wav", ".txt"), encoding="utf-8").read().strip()
